@@ -1,0 +1,49 @@
+name: Benchmark MTBE (Bang 4)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "So lan chay moi cau hinh"
+        default: "10"
+  push:
+    branches: [ main ]
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cai cong cu
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ git
+
+      - name: Cache RELIC
+        id: relic-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/relic-inst
+          key: relic-0.8.0-fp381-easy
+
+      - name: Build RELIC (BLS12-381)
+        if: steps.relic-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/relic-toolkit/relic.git /tmp/relic
+          cmake -S /tmp/relic -B /tmp/relic/build -DALLOC=DYNAMIC -DFP_PRIME=381 \
+            -DARITH=easy -DCHECK=off -DTESTS=0 -DBENCH=0 -DWSIZE=64 -DSHLIB=OFF \
+            -DCMAKE_INSTALL_PREFIX=$HOME/relic-inst
+          cmake --build /tmp/relic/build -j2
+          cmake --install /tmp/relic/build
+
+      - name: Build & chay MTBE (Bang 4)
+        run: |
+          RUNS="${{ github.event.inputs.runs || '10' }}"
+          cmake -S src -B /tmp/mtbe -DRELIC_ROOT=$HOME/relic-inst && cmake --build /tmp/mtbe -j2
+          mkdir -p results
+          ./src/bin/bench_mtbe "$RUNS" results/MTBE_table4_results.csv
+
+      - name: Tai ket qua len (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ket-qua-MTBE
+          path: results/

@@ -1,0 +1,108 @@
+diff --git a/Le-BE-Scheme/CMakeLists.txt b/Le-BE-Scheme/CMakeLists.txt
+index 2b3e72c..93b3154 100644
+--- a/Le-BE-Scheme/CMakeLists.txt
++++ b/Le-BE-Scheme/CMakeLists.txt
+@@ -6,10 +6,21 @@ set(CMAKE_CXX_STANDARD 17)
+ 
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ 
+-find_package(RELIC REQUIRED)
++# RELIC does not ship a CMake package; locate it directly.
++# Pass -DRELIC_ROOT=<install prefix> if it is not in a default location.
++find_path(RELIC_INCLUDE_DIR relic/relic.h HINTS ${RELIC_ROOT}/include)
++find_library(RELIC_LIBRARY NAMES relic_s relic HINTS ${RELIC_ROOT}/lib)
++if(NOT RELIC_INCLUDE_DIR OR NOT RELIC_LIBRARY)
++    message(FATAL_ERROR "RELIC not found. Set -DRELIC_ROOT=...")
++endif()
++set(RELIC_INCLUDE_DIRS ${RELIC_INCLUDE_DIR})
++set(RELIC_LIBRARIES ${RELIC_LIBRARY})
++if(WIN32)
++    list(APPEND RELIC_LIBRARIES advapi32 bcrypt)
++endif()
+ 
+ include_directories(
+-    include
++    ${CMAKE_CURRENT_SOURCE_DIR}
+     ${RELIC_INCLUDE_DIRS}
+ )
+ 
+@@ -37,4 +48,10 @@ add_executable(mtbe
+ target_link_libraries(
+     mtbe
+     ${RELIC_LIBRARIES}
+-)
+\ No newline at end of file
++)
++
++# Benchmark (Table 4)
++add_executable(bench_mtbe
++    bench_mtbe.cpp setup.cpp keygen.cpp encrypt.cpp decrypt.cpp recover.cpp
++    polynomial.cpp hash.cpp utils.cpp)
++target_link_libraries(bench_mtbe ${RELIC_LIBRARIES})
+diff --git a/Le-BE-Scheme/encrypt.cpp b/Le-BE-Scheme/encrypt.cpp
+index f6018b8..323e0a3 100644
+--- a/Le-BE-Scheme/encrypt.cpp
++++ b/Le-BE-Scheme/encrypt.cpp
+@@ -62,7 +62,7 @@ static bool DeriveSessionKey(
+     gt_new(key.value);
+ 
+     gt_exp(key.value,
+-           pp.eggP0[groupIndex],
++           pp.eggP0[groupIndex].v,
+            r);
+ 
+     return true;
+@@ -135,4 +135,4 @@ bool Encrypt(
+     bn_free(r);
+ 
+     return true;
+-}
+\ No newline at end of file
++}
+\ No newline at end of file
+diff --git a/Le-BE-Scheme/params.h b/Le-BE-Scheme/params.h
+index e9e91ab..961cca7 100644
+--- a/Le-BE-Scheme/params.h
++++ b/Le-BE-Scheme/params.h
+@@ -88,7 +88,8 @@ struct PublicParams
+      * e(g,g2)^Pj(0)
+      */
+ 
+-    std::vector<gt_t> eggP0;
++    struct GTElem { gt_t v; };
++    std::vector<GTElem> eggP0;
+ 
+ 
+     /*
+@@ -200,4 +201,4 @@ bool InitializeRelic();
+ void CleanRelic();
+ 
+ 
+-#endif
+\ No newline at end of file
++#endif
+\ No newline at end of file
+diff --git a/Le-BE-Scheme/setup.cpp b/Le-BE-Scheme/setup.cpp
+index cab4f39..68f1d6f 100644
+--- a/Le-BE-Scheme/setup.cpp
++++ b/Le-BE-Scheme/setup.cpp
+@@ -274,8 +274,8 @@ static void AllocateSessionTable(
+ 
+     for(int i=0;i<groups;i++)
+     {
+-        gt_null(pp.eggP0[i]);
+-        gt_new(pp.eggP0[i]);
++        gt_null(pp.eggP0[i].v);
++        gt_new(pp.eggP0[i].v);
+     }
+ }
+ 
+@@ -367,7 +367,7 @@ bool Setup(
+                 msk.polys[j].coef[0]);
+ 
+         gt_exp(
+-                pp.eggP0[j],
++                pp.eggP0[j].v,
+                 pp.egg,
+                 constant);
+ 

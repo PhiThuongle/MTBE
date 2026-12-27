@@ -1,0 +1,6 @@
+**/ket_qua/
+**/build/
+build*/
+*.o
+*.obj
+*.log
